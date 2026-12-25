@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MonRo responsive QA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui;background:#07191d;color:#e7f8f4}header,main{max-width:1440px;margin:auto;padding:24px}header{border-bottom:1px solid #375f61}h1{font-size:36px;line-height:1.1;margin:0 0 10px}p{color:#b4d0cc;line-height:1.55}label{display:inline-flex;align-items:center;gap:8px;margin-right:14px}button,select{font:inherit;background:#173a3e;color:#e7f8f4;border:1px solid #57b4a4;border-radius:8px;padding:12px 15px}button{cursor:pointer;font-weight:700}button:hover{background:#215459}button:focus-visible,select:focus-visible{outline:3px solid #5de0c9}#status{margin:18px 0;font-weight:700;color:#88ead6}.results{overflow:auto}.results table{width:100%;border-collapse:collapse;min-width:660px}.results th,.results td{text-align:left;padding:9px 12px;border-bottom:1px solid #284245}.pass{color:#6af3bd}.warn{color:#ffce7a}.fail{color:#ff9c8c}#preview-wrap{margin:20px auto;max-width:100%;width:100%;overflow:auto;padding:12px;background:#173033;border:1px solid #456668;border-radius:14px}#preview{display:block;margin:auto;border:0;background:#fff;max-width:none;width:390px;height:844px;border-radius:8px}.worker{position:fixed;top:0;left:-10000px;border:none;pointer-events:none}.note{font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>Responsive layout QA</h1><p>Test the nine public portfolio pages inside width-constrained, same-origin viewing frames. No customer data is collected, and no demo makes a real booking or payment. This tests CSS layout and link interactions, not physical device or Safari behavior.</p><a href="index.html" style="color:#5de0c9">← Portfolio</a></header>
+<main>
+<button id="run">Run all 36 checks</button>
+<div id="status" role="status" aria-live="polite">Ready</div>
+<div class="results"><table><thead><tr><th>Page</th><th>Viewport</th><th>Images</th><th>Overflow / frames</th><th>Controls</th><th>Result</th></tr></thead><tbody id="results"></tbody></table></div>
+<h2>Visual preview</h2>
+<label>Page <select id="site-select"></select></label><label>Width <select id="width-select"><option>320</option><option selected>390</option><option>430</option><option>768</option></select> px</label><button id="show">Open preview</button>
+<p class="note" id="preview-note">390 px viewport · scroll inside the preview.</p>
+<div id="preview-wrap"><iframe id="preview" title="Responsive portfolio preview" src="index.html"></iframe></div>
+</main>
+<script>
+const sites=[['index.html','Catalog'],['realtor.html','Realtor'],['garden.html','Garden'],['doctor.html','Medical'],['dentist.html','Dental'],['handyman.html','Handyman'],['pet-groomer.html','Pet groomer'],['insurance.html','Insurance'],['cruise.html','Cruises']];
+const widths=[320,390,430,768];
+const $=s=>document.querySelector(s);
+const selection=$('#site-select');for(const [p,l] of sites){const o=document.createElement('option');o.value=p;o.textContent=l;selection.append(o)}
+function showPreview(){const w=Number($('#width-select').value);const f=$('#preview');f.style.width=w+'px';f.style.height=(w<=430?844:1024)+'px';f.src=selection.value;$('#preview-note').textContent=w+' px viewport · scroll inside the preview.'}
+$('#show').addEventListener('click',showPreview);
+const pause=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+function frameLoad(frame,path,width){return new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error('Load timed out')),15000);frame.onload=()=>{clearTimeout(t);resolve()};frame.style.width=width+'px';frame.style.height=(width<=430?844:1024)+'px';frame.src=path;})}
+function rect(e){const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}}
+function readPage(doc,win,width,path){
+ const actual=win.innerWidth,client=doc.documentElement.clientWidth;
+ const images=[...doc.images];const failedImgs=images.filter(i=>!i.complete||i.naturalWidth===0).map(i=>i.alt||'Untitled');
+ const figures=[...doc.querySelectorAll(path==='index.html'?'.card':'.gallery figure')];
+ const frameRows={};let outside=[],rowMismatch=[];
+ for(const f of figures){const r=rect(f);const im=f.querySelector('img');const ir=im?rect(im):null;if(r.x<-.5||r.right>client+1)outside.push(f.innerText.trim().slice(0,30));const key=Math.round(r.y);(frameRows[key]??=[]).push({r,ir,text:f.innerText.trim().slice(0,30)})}
+ for(const row of Object.values(frameRows)){if(row.length>1){const h=row.map(x=>x.r.h);const b=row.map(x=>x.ir?.bottom??0);if(Math.max(...h)-Math.min(...h)>2||Math.max(...b)-Math.min(...b)>2)rowMismatch.push(row.map(x=>x.text).join(', '))}}
+ const expected=path==='index.html'?8:4;
+ const links=[...doc.querySelectorAll('a[href^="#"]')];const broken=links.filter(a=>!doc.getElementById(a.hash.slice(1))).map(a=>a.innerText.trim());
+ const targets=[...doc.querySelectorAll('a[href],button,select,input[type="range"],input[type="date"]')].filter(e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden');
+ const targetRect=e=>{let r=rect(e);const c=e.querySelector('.choice');if(c){const rr=rect(c);if(rr.h>r.h)r=rr}return r};
+ // Report small primary controls separately from link-sized navigation.
+ const smallPrimary=targets.filter(e=>e.matches('.choice,.card,button,select,input')||e.querySelector('.choice')).map(e=>({text:e.innerText?.trim().slice(0,45)||e.getAttribute('aria-label')||e.tagName,rect:targetRect(e)})).filter(x=>x.rect.h<44||x.rect.w<44);
+ const smallNav=targets.filter(e=>e.matches('.demo a,header a,footer a')).map(e=>({text:e.innerText.trim(),rect:rect(e)})).filter(x=>x.rect.h<44||x.rect.w<44);
+ const overflow=Math.max(0,doc.documentElement.scrollWidth-client);
+ // Catch long words or text that escape their own visible containers.
+ const clipped=[...doc.querySelectorAll('h1,h2,header b,figcaption,.card h2,.choice')].filter(e=>e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).display!=='inline').map(e=>e.innerText.trim().slice(0,45));
+ const hard=actual!==width||failedImgs.length||overflow>1||outside.length||rowMismatch.length||figures.length!==expected||broken.length||clipped.length;
+ return {path,width,actual,client,images:images.length,failedImgs,overflow,outside,rowMismatch,figures:figures.length,broken,smallPrimary,smallNav,clipped,hard:!!hard};
+}
+async function run(){
+ const runBtn=$('#run');runBtn.disabled=true;$('#results').replaceChildren();$('#status').textContent='Running…';const results=[];
+ const frame=document.createElement('iframe');frame.className='worker';frame.title='Responsive test worker';document.body.append(frame);
+ try{
+ for(const width of widths)for(const [path,label] of sites){
+  try{
+   await frameLoad(frame,path,width);await pause();
+   const doc=frame.contentDocument,win=frame.contentWindow;
+   const r=readPage(doc,win,width,path);
+   const opt=doc.querySelector('section[id$="-interactive"] .tiles>a');
+   if(opt){opt.click();await pause();const target=doc.querySelector('.option:target');r.optionWorks=!!target&&win.getComputedStyle(target).display!=='none';if(!r.optionWorks)r.hard=true}
+   else r.optionWorks=path==='index.html';
+   results.push(r);
+   const tr=document.createElement('tr');tr.dataset.result=JSON.stringify(r);
+   const outcome=r.hard?'FAIL':r.smallPrimary.length||r.smallNav.length?'REVIEW':'PASS';
+   [label,width+' px',r.failedImgs.length?'Broken: '+r.failedImgs.join('; '):r.images+' loaded',r.overflow+' px overflow; '+(r.rowMismatch.length||r.outside.length?'misaligned':'aligned'),(r.optionWorks?'Works':'Check')+'; '+r.smallPrimary.length+' primary / '+r.smallNav.length+' small nav',outcome].forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===5)td.className=outcome==='PASS'?'pass':outcome==='REVIEW'?'warn':'fail';tr.append(td)});$('#results').append(tr)
+  }catch(e){const r={path,width,error:String(e),hard:true};results.push(r);const tr=document.createElement('tr');tr.dataset.result=JSON.stringify(r);const td=document.createElement('td');td.colSpan=6;td.textContent=label+' '+width+' px: '+String(e);td.className='fail';tr.append(td);$('#results').append(tr)}
+  $('#status').textContent=results.length+' / 36 checks completed';
+ }
+ }finally{frame.remove();runBtn.disabled=false;let hard=results.filter(r=>r.hard).length;let review=results.filter(r=>!r.hard&&(r.smallPrimary.length||r.smallNav.length)).length;$('#status').textContent='Done: '+(results.length-hard-review)+' pass, '+review+' review, '+hard+' fail ('+results.length+' checks).';}
+}
+$('#run').addEventListener('click',run);
+</script>
+</body></html>
