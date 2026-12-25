@@ -30,3 +30,7 @@ Eight distinct, responsive website concepts for businesses across different indu
 These are **fictional portfolio demonstrations**, not representations of actual client engagements. Interactive demonstration controls do not submit personal information or create appointments, quotes, or payments. Production business systems and integrations are not included.
 
 © MonRo Digital Solutions. All rights reserved.
+
+## Image and layout update
+
+The eight concepts now use newly generated, higher-resolution WebP photography with consistent responsive gallery geometry. The fictional subjects are AI-generated illustrations rather than actual client or patient images.
