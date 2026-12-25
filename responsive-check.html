@@ -10,7 +10,7 @@
 </style>
 </head>
 <body>
-<header><h1>Responsive layout QA</h1><p>Test the nine public portfolio pages inside width-constrained, same-origin viewing frames. No customer data is collected, and no demo makes a real booking or payment. This tests CSS layout and link interactions, not physical device or Safari behavior.</p><a href="index.html" style="color:#5de0c9">← Portfolio</a></header>
+<header><h1>Responsive layout QA</h1><p>Test the nine public portfolio pages inside width-constrained, same-origin viewing frames. Each test requests a fresh page. No customer data is collected, and no demo makes a real booking or payment. This tests CSS layout and link interactions, not physical device or Safari behavior.</p><a href="index.html" style="color:#5de0c9">← Portfolio</a></header>
 <main>
 <button id="run">Run all 36 checks</button>
 <div id="status" role="status" aria-live="polite">Ready</div>
@@ -25,10 +25,10 @@ const sites=[['index.html','Catalog'],['realtor.html','Realtor'],['garden.html',
 const widths=[320,390,430,768];
 const $=s=>document.querySelector(s);
 const selection=$('#site-select');for(const [p,l] of sites){const o=document.createElement('option');o.value=p;o.textContent=l;selection.append(o)}
-function showPreview(){const w=Number($('#width-select').value);const f=$('#preview');f.style.width=w+'px';f.style.height=(w<=430?844:1024)+'px';f.src=selection.value;$('#preview-note').textContent=w+' px viewport · scroll inside the preview.'}
+function showPreview(){const w=Number($('#width-select').value);const f=$('#preview');f.style.width=w+'px';f.style.height=(w<=430?844:1024)+'px';f.src=selection.value+'?qa-preview='+Date.now();$('#preview-note').textContent=w+' px viewport · scroll inside the preview.'}
 $('#show').addEventListener('click',showPreview);
 const pause=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-function frameLoad(frame,path,width){return new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error('Load timed out')),15000);frame.onload=()=>{clearTimeout(t);resolve()};frame.style.width=width+'px';frame.style.height=(width<=430?844:1024)+'px';frame.src=path;})}
+function frameLoad(frame,path,width){return new Promise((resolve,reject)=>{let t=setTimeout(()=>reject(Error('Load timed out')),15000);frame.onload=()=>{clearTimeout(t);resolve()};frame.style.width=width+'px';frame.style.height=(width<=430?844:1024)+'px';frame.src=path+'?qa-run='+Date.now()+'-'+width;})}
 function rect(e){const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}}
 function readPage(doc,win,width,path){
  const actual=win.innerWidth,client=doc.documentElement.clientWidth;
@@ -39,16 +39,16 @@ function readPage(doc,win,width,path){
  for(const row of Object.values(frameRows)){if(row.length>1){const h=row.map(x=>x.r.h);const b=row.map(x=>x.ir?.bottom??0);if(Math.max(...h)-Math.min(...h)>2||Math.max(...b)-Math.min(...b)>2)rowMismatch.push(row.map(x=>x.text).join(', '))}}
  const expected=path==='index.html'?8:4;
  const links=[...doc.querySelectorAll('a[href^="#"]')];const broken=links.filter(a=>!doc.getElementById(a.hash.slice(1))).map(a=>a.innerText.trim());
- const targets=[...doc.querySelectorAll('a[href],button,select,input[type="range"],input[type="date"]')].filter(e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden');
+ const targets=[...doc.querySelectorAll('a[href],button,select,summary,input[type="range"],input[type="date"]')].filter(e=>e.getClientRects().length>0&&win.getComputedStyle(e).visibility!=='hidden');
  const targetRect=e=>{let r=rect(e);const c=e.querySelector('.choice');if(c){const rr=rect(c);if(rr.h>r.h)r=rr}return r};
  // Report small primary controls separately from link-sized navigation.
- const smallPrimary=targets.filter(e=>e.matches('.choice,.card,button,select,input')||e.querySelector('.choice')).map(e=>({text:e.innerText?.trim().slice(0,45)||e.getAttribute('aria-label')||e.tagName,rect:targetRect(e)})).filter(x=>x.rect.h<44||x.rect.w<44);
+ const smallPrimary=targets.filter(e=>e.matches('.choice,.card,button,select,input,summary')||e.querySelector('.choice')).map(e=>({text:e.innerText?.trim().slice(0,45)||e.getAttribute('aria-label')||e.tagName,rect:targetRect(e)})).filter(x=>x.rect.h<44||x.rect.w<44);
  const smallNav=targets.filter(e=>e.matches('.demo a,header a,footer a')).map(e=>({text:e.innerText.trim(),rect:rect(e)})).filter(x=>x.rect.h<44||x.rect.w<44);
  const overflow=Math.max(0,doc.documentElement.scrollWidth-client);
  // Catch long words or text that escape their own visible containers.
- const clipped=[...doc.querySelectorAll('h1,h2,header b,figcaption,.card h2,.choice')].filter(e=>e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).display!=='inline').map(e=>e.innerText.trim().slice(0,45));
+ const clipped=[...doc.querySelectorAll('h1,h2,header b,figcaption,.card h2,.choice')].filter(e=>e.scrollWidth>e.clientWidth+2&&win.getComputedStyle(e).display!=='inline').map(e=>e.innerText.trim().slice(0,45));
  const hard=actual!==width||failedImgs.length||overflow>1||outside.length||rowMismatch.length||figures.length!==expected||broken.length||clipped.length;
- return {path,width,actual,client,images:images.length,failedImgs,overflow,outside,rowMismatch,figures:figures.length,broken,smallPrimary,smallNav,clipped,hard:!!hard};
+ return {path,width,actual,client,mobileCSS:[...doc.querySelectorAll('style')].some(e=>e.textContent.includes('Mobile usability')),images:images.length,failedImgs,overflow,outside,rowMismatch,figures:figures.length,broken,smallPrimary,smallNav,clipped,hard:!!hard};
 }
 async function run(){
  const runBtn=$('#run');runBtn.disabled=true;$('#results').replaceChildren();$('#status').textContent='Running…';const results=[];
